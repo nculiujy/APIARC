@@ -42,8 +42,10 @@ scripts/mock-hg19.py
 scripts/mock-hg19.sh
 scripts/smoke_ui.py
 
-# Documentation and screenshots; README.md is the only prose kept in the repo
-docs/
+# Documentation and screenshots; README.md is the only prose kept in the repo.
+# The integrated-figures guide is tracked: users read it next to result/.
+docs/*
+!docs/INTEGRATED_FIGURES.zh.md
 Rplots.pdf
 *_test.png
 verify_*.png
