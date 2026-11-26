@@ -43,9 +43,20 @@ scripts/mock-hg19.sh
 scripts/smoke_ui.py
 
 # Documentation and screenshots; README.md is the only prose kept in the repo.
-# The integrated-figures guide is tracked: users read it next to result/.
+# The integrated-figures guide and its preview pages are tracked: users read
+# them next to result/.
 docs/*
 !docs/INTEGRATED_FIGURES.zh.md
+!docs/_figures/
+docs/_figures/*
+!docs/_figures/fig4_*.png
+!docs/_figures/tfnet_p*.png
+!docs/_figures/scatter_p*.png
+!docs/_figures/line_p*.png
+!docs/_figures/heat_p*.png
+!docs/_figures/box_p*.png
+!docs/_figures/net_p*.png
+!docs/_figures/ebar_p*.png
 Rplots.pdf
 *_test.png
 verify_*.png
