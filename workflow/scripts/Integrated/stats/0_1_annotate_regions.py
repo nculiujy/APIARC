@@ -20,7 +20,7 @@ from common.annotate import assign_gene, load_genes
 
 COLUMNS = [
     "region_id", "chrom", "start", "end", "mark", "comparison", "region_type",
-    "gene", "distance", "log2FC", "FDR", "category", "n_methods",
+    "gene", "distance", "log2FC", "FDR", "category", "n_methods", "evidence",
 ]
 
 
@@ -43,6 +43,9 @@ def read_differential(path: str) -> list[dict]:
                     "FDR": row.get("FDR", ""),
                     "category": row.get("category", "static"),
                     "n_methods": row.get("n_methods", "0"),
+                    # Carried through so a report can separate a call both models
+                    # agree on from one the second model never confirmed.
+                    "evidence": row.get("evidence", ""),
                 }
             )
     return rows
@@ -66,6 +69,7 @@ def read_bound(group_bed: str, group: str) -> list[dict]:
                     "FDR": "",
                     "category": "bound",
                     "n_methods": "0",
+                    "evidence": "",
                 }
             )
     return rows

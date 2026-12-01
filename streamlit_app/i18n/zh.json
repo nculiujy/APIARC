@@ -515,7 +515,7 @@
   "res.joint.filter.direction": "方向",
   "res.joint.filter.mark": "mark",
   "res.joint.filter.region": "区域",
-  "res.joint.hint": "region 层面的 DESeq2 / Fisher / Welch 三判据",
+  "res.joint.hint": "region 层面的 DESeq2 与 limma-voom 双模型，Fisher / Welch 仅作旁证",
   "res.joint.metric.distinct": "基因",
   "res.joint.metric.distinct_hint": "去重",
   "res.joint.metric.edges": "TF-gene 边",

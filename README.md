@@ -40,6 +40,17 @@ Bulk RNA-seq 给出转录输出的快照，ChIP-seq 给出染色质修饰的空�
 | 3 | 差异结合基因与差异表达基因的重叠是否高于随机 | 同上 | `0_stats/` |
 | 4 | 差异区域的 motif 是否不同于同 mark 的不变区域 | 各对比的差异区域，背景为同 mark 的静态峰 | `2_motif/` |
 
+公开数据大多只有每组两个重复，4 个样本、2 个参数，残差自由度只剩 2。单个区域的方差估不准，
+检验功效来自跨区域借信息，所以第 1 步不是挑一条检验，而是两个模型加两个旁证：
+
+- `count`（主）：DESeq2 负二项 + 全基因组离散度趋势 + apeglm 收缩，显著性以它为准，另报 `fsr`（方向判错的后验概率）；
+- `voom`（次）：limma-voom，同一零假设、不同均值-方差模型；只在 count 候选集内以名义 p 确认，同向时把区域升为 `strong`；
+- `presence`（旁证）：Fisher 精确检验，2v2 下最小双侧 p 只有 1/3，固定 `powered=false`，不参与判定；
+- `stat`（旁证）：MACS2 置信度漂移，只记同向或反向，不投票。
+
+2v2 也做不了条件标签置换：4 个样本只有 3 种 2+2 划分，阴性对照固定 `SKIPPED` 并写明原因。
+能用的内部复核是 Input-vs-Input、`fsr`，以及同一 mark 两个时间点的 `cross_comparison/`。
+
 ## 2. 运行方式
 
 ### 2.1 首次启动
@@ -157,7 +168,7 @@ result/
 │   ├── 2_cleandata/       过滤后的读段
 │   ├── 3_align/           bowtie2 比对
 │   ├── 4_peaks/           MACS2 peak、ChIPseeker 注释、bigWig 信号与热图
-│   └── 5_diffbind/        共识峰、计数矩阵、presence/absence、q 值漂移、判据一致性
+│   └── 5_diffbind/        共识峰、计数矩阵、DESeq2 与 limma-voom 判定、跨时间点复核
 ├── Integrated/<rna>__<chip>/<注释版本>/
 │   ├── 0_stats/           分布检验、效应量、置信区间、重叠显著性
 │   ├── 1_enrichment/      GO 与 KEGG 富集

@@ -37,10 +37,13 @@ chip:
   blacklist: auto
   reference_condition: Veh
   diff:
-    methods: [count, presence, stat]
+    methods: [count, voom, stat]
     fdr: 0.05
     lfc: 1.0
+    voom_confirm_p: 0.05
     min_replicates: 2
+    presence_min_replicates: 3
+    permutation_min_replicates: 3
     label_permutations: 1
     max_false_positive: 5
     idr: false

@@ -49,8 +49,9 @@ jobs:
           snakemake -n --cores 1 --configfile config/test_config.yaml > /tmp/differential.plan 2>&1
           cat /tmp/differential.plan | tail -5
           for rule in diffbind_consensus diffbind_counts diffbind_count_model \
-                      diffbind_presence diffbind_stat_shift diffbind_merge \
-                      diffbind_negative_control; do
+                      diffbind_voom diffbind_presence diffbind_stat_shift \
+                      diffbind_merge diffbind_negative_control \
+                      diffbind_cross_comparison; do
             if ! grep -qE "^${rule}\b" /tmp/differential.plan; then
               echo "::error::${rule} is missing from the differential graph"
               exit 1

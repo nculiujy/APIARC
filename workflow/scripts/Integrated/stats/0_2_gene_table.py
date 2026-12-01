@@ -16,7 +16,20 @@ import argparse
 import csv
 import os
 
-CATEGORY_PRIORITY = {"diff_up": 3, "diff_down": 3, "discordant": 2, "static": 1, "bound": 1}
+# A gene takes the strongest evidence its regions reached: one confirmed region
+# is not weakened by a neighbouring moderate one. The empty string means no
+# differential test ran (descriptive mode) and stays below every named tier.
+EVIDENCE_PRIORITY = {
+    "strong": 5, "moderate": 4, "discordant": 3, "single": 2,
+    "model_only": 1, "none": 0, "": -1,
+}
+
+
+def strongest_evidence(values: list[str]) -> str:
+    """Best evidence tier a group of regions carries."""
+    if not values:
+        return ""
+    return max(values, key=lambda value: EVIDENCE_PRIORITY.get(value, 0))
 
 
 def to_float(value: str, default: float = 0.0) -> float:
@@ -81,6 +94,8 @@ def main() -> None:
         else:
             category = "bound" if "bound" in categories else "static"
 
+        evidence = strongest_evidence([item.get("evidence", "") for item in items])
+
         log2fcs = [to_float(item["log2FC"]) for item in items if item["log2FC"] not in ("", None)]
         fdrs = [to_float(item["FDR"], 1.0) for item in items if item["FDR"] not in ("", None)]
         strongest = max(log2fcs, key=abs) if log2fcs else ""
@@ -98,6 +113,7 @@ def main() -> None:
                 "log2FC": strongest,
                 "min_FDR": min(fdrs) if fdrs else "",
                 "category": category,
+                "evidence": evidence,
                 "rna_baseMean": base_mean,
                 "rna_log2FC": rna_row.get("log2FoldChange", ""),
                 "rna_padj": rna_row.get("padj", ""),
@@ -107,7 +123,8 @@ def main() -> None:
 
     columns = [
         "gene", "mark", "comparison", "region_type", "n_regions", "log2FC",
-        "min_FDR", "category", "rna_baseMean", "rna_log2FC", "rna_padj", "expressed",
+        "min_FDR", "category", "evidence", "rna_baseMean", "rna_log2FC",
+        "rna_padj", "expressed",
     ]
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     with open(args.out, "w") as out:

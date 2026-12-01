@@ -515,7 +515,7 @@
   "res.joint.filter.direction": "Direction",
   "res.joint.filter.mark": "mark",
   "res.joint.filter.region": "Region",
-  "res.joint.hint": "region-level DESeq2 / Fisher / Welch criteria",
+  "res.joint.hint": "region-level DESeq2 and limma-voom models, with Fisher / Welch as supporting evidence",
   "res.joint.metric.distinct": "Genes",
   "res.joint.metric.distinct_hint": "distinct",
   "res.joint.metric.edges": "TF-gene edges",

@@ -188,7 +188,9 @@ def pdf_preview(path: Path) -> None:
         with fitz.open(path) as document:
             page = document.load_page(0)
             pixmap = page.get_pixmap(dpi=110)
-            st.image(pixmap.tobytes("png"))
+            # Multi-panel PDFs are wider than the preview column; stretch to fit
+            # instead of pasting at native pixel size and clipping the right half.
+            st.image(pixmap.tobytes("png"), width="stretch")
     except Exception:  # noqa: BLE001
         st.info(i18n.t("res.pymupdf"))
     download(path)

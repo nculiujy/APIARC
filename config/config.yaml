@@ -36,13 +36,22 @@ chip:
   genome_size: auto
   macs_extra_args: []
   diff:
+    # count is the primary model and is always required; voom is the second
+    # variance model that upgrades a call to strong; stat is a supporting
+    # criterion. presence is opt-in because it needs three replicates per group
+    # before Fisher's exact test can reach significance at all. voom confirms a
+    # count candidate at a nominal p: at two replicates its t distribution has
+    # too few degrees of freedom for a genome-wide FDR to ever clear 0.05.
     methods:
     - count
-    - presence
+    - voom
     - stat
     fdr: 0.05
     lfc: 1.0
+    voom_confirm_p: 0.05
     min_replicates: 2
+    presence_min_replicates: 3
+    permutation_min_replicates: 3
     label_permutations: 20
     max_false_positive: 5
     idr: false

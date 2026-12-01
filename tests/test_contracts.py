@@ -427,6 +427,50 @@ class GeneTest(unittest.TestCase):
         self.assertEqual(minus.tss, 199)
 
 
+class RegionTableColumnsTest(unittest.TestCase):
+    """Evidence has to survive the trip from module 5 into the annotated table.
+
+    ``0_1_annotate_regions.py`` copies a fixed column list instead of taking
+    the header, so a new column in ``differential_regions.tsv`` is silently
+    dropped unless it is listed there.
+    """
+
+    def setUp(self):
+        self.module = load_script(os.path.join("Integrated", "stats"), "0_1_annotate_regions.py")
+
+    def test_evidence_reaches_the_annotated_table(self):
+        self.assertIn("evidence", self.module.COLUMNS)
+
+    def test_a_bound_region_carries_no_differential_evidence(self):
+        path = write("chr1\t100\t200\t4\n")
+        rows = self.module.read_bound(path, "H3K27ac_veh")
+        self.assertEqual(rows[0]["evidence"], "")
+        self.assertEqual(rows[0]["mark"], "H3K27ac")
+
+
+class GeneTableEvidenceTest(unittest.TestCase):
+    """A gene keeps the best evidence any of its regions reached.
+
+    Region level is the only place the two models are told apart, so collapsing
+    several regions must not let a moderate one mask a confirmed one.
+    """
+
+    def setUp(self):
+        self.module = load_script(os.path.join("Integrated", "stats"), "0_2_gene_table.py")
+
+    def test_the_strongest_tier_wins(self):
+        self.assertEqual(self.module.strongest_evidence(["moderate", "strong"]), "strong")
+
+    def test_a_weaker_tier_does_not_mask_a_confirmed_region(self):
+        self.assertEqual(self.module.strongest_evidence(["model_only", "moderate"]), "moderate")
+
+    def test_descriptive_mode_stays_empty(self):
+        self.assertEqual(self.module.strongest_evidence(["", ""]), "")
+
+    def test_no_region_gives_no_tier(self):
+        self.assertEqual(self.module.strongest_evidence([]), "")
+
+
 class MergePeaksFailFastTest(unittest.TestCase):
     """A missing replicate peak bed must abort, not shrink the group.
 
@@ -2325,6 +2369,110 @@ class SraFetchProgressTest(unittest.TestCase):
             result = self.fetch.https_sra(Path(cache), "SRR1")
         self.assertIsNone(result)
         self.assertFalse((Path(cache) / "SRR1" / "SRR1.sra.part").exists())
+
+
+class DiffMergeClassificationTest(unittest.TestCase):
+    """A two-replicate design cannot let every criterion vote.
+
+    The count model decides the call, voom upgrades it, and a criterion that
+    cannot reach significance at two replicates is kept out of the decision.
+    Each case is a way the old union rule called a region for the wrong reason.
+    """
+
+    def setUp(self):
+        self.merge = load_script("ChIPseq_pipline", "5_6_merge_methods.py")
+
+    def test_count_alone_is_moderate_when_voom_is_on(self):
+        self.assertEqual(
+            self.merge.classify("up", None, True),
+            ("diff_up", "moderate"),
+        )
+
+    def test_count_alone_is_single_without_a_second_model(self):
+        self.assertEqual(
+            self.merge.classify("down", None, False),
+            ("diff_down", "single"),
+        )
+
+    def test_agreeing_models_make_a_strong_call(self):
+        self.assertEqual(
+            self.merge.classify("up", "up", True),
+            ("diff_up", "strong"),
+        )
+
+    def test_opposite_models_make_a_discordant_region(self):
+        self.assertEqual(
+            self.merge.classify("up", "down", True),
+            ("discordant", "discordant"),
+        )
+
+    def test_a_voom_only_call_does_not_change_the_category(self):
+        self.assertEqual(
+            self.merge.classify(None, "up", True),
+            ("static", "model_only"),
+        )
+
+    def test_voom_confirms_on_a_nominal_p_not_the_genome_wide_fdr(self):
+        # Confirmation runs inside the count candidate set, so the second model
+        # is not held to a genome-wide FDR it cannot reach at two replicates.
+        row = {"log2FC": "1.5", "pvalue": "0.01", "FDR": "0.80", "significant": "FALSE"}
+        self.assertEqual(self.merge.voom_verdict(row, 0.05), "up")
+
+    def test_voom_stays_silent_above_the_confirmation_threshold(self):
+        row = {"log2FC": "1.5", "pvalue": "0.40", "FDR": "0.80", "significant": "FALSE"}
+        self.assertIsNone(self.merge.voom_verdict(row, 0.05))
+
+    def test_an_unpowered_criterion_is_not_read_as_disagreement(self):
+        self.assertEqual(self.merge.support_flag("down", 1, powered=False), "unpowered")
+
+    def test_a_supporting_call_without_a_primary_call_is_not_support(self):
+        self.assertEqual(self.merge.support_flag("up", 0), "none")
+
+
+class CrossComparisonTest(unittest.TestCase):
+    """A call is only shared when the overlapping call points the same way."""
+
+    def setUp(self):
+        self.cross = load_script("ChIPseq_pipline", "5_8_cross_comparison.py")
+
+    def table(self, **regions):
+        return {
+            "mark": "H3K27ac",
+            "comparison": "x",
+            "by_chrom": {
+                chrom: sorted(items, key=lambda item: item["start"])
+                for chrom, items in regions.items()
+            },
+        }
+
+    def call(self, start, end, up):
+        return {"region_id": f"chr1:{start}-{end}", "start": start, "end": end, "up": up}
+
+    def test_same_interval_same_direction_is_shared(self):
+        a = self.table(chr1=[self.call(100, 200, True)])
+        b = self.table(chr1=[self.call(150, 250, True)])
+        self.assertEqual(self.cross.compare_pair(a, b)[0]["consensus"], "shared_same")
+
+    def test_same_interval_opposite_direction_is_reported(self):
+        a = self.table(chr1=[self.call(100, 200, True)])
+        b = self.table(chr1=[self.call(100, 200, False)])
+        self.assertEqual(self.cross.compare_pair(a, b)[0]["consensus"], "shared_opposite")
+
+    def test_touching_intervals_do_not_overlap(self):
+        a = self.table(chr1=[self.call(100, 200, True)])
+        b = self.table(chr1=[self.call(200, 300, True)])
+        self.assertEqual(self.cross.compare_pair(a, b)[0]["consensus"], "unique")
+
+    def test_a_second_time_point_on_another_contig_is_unique(self):
+        a = self.table(chr1=[self.call(100, 200, True)])
+        b = self.table(chr2=[self.call(100, 200, True)])
+        self.assertEqual(self.cross.compare_pair(a, b)[0]["n_overlaps"], 0)
+
+    def test_an_empty_time_point_has_no_replication_ratio(self):
+        # A comparison without calls must report NA, not 0: a zero would read
+        # as a failed replication instead of an untestable one.
+        self.assertIsNone(self.cross.replication_ratio(0, 0))
+        self.assertEqual(self.cross.replication_ratio(4, 3), 0.75)
 
 
 if __name__ == "__main__":

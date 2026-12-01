@@ -8,6 +8,12 @@ dependencies:
   - r-dplyr
   - r-tidyr
   - bioconductor-deseq2=1.42.0
+  # 5_3_diff_count.R calls apeglm::apeglm() directly to get the local false
+  # sign rate; DESeq2 only Suggests it, so it has to be named here.
+  - bioconductor-apeglm
+  # 5_3b_diff_voom.R: the second variance model (limma-voom over TMM counts).
+  - bioconductor-limma
+  - bioconductor-edger
   - bioconductor-diffbind=3.12.0
   - bedtools=2.31.0
   - subread=2.0.6

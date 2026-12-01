@@ -1,5 +1,15 @@
 #!/usr/bin/env Rscript
 
+# Negative controls for the differential call set (module 5).
+#
+# The condition-label permutation asks how many regions a DESeq2 fit calls when
+# the labels carry no information. Its null is only as informative as the number
+# of distinct label splits: two replicates per group give three splits, one of
+# which is the observed one, so the control is skipped rather than reported on a
+# single draw. Input-vs-Input works at any size because it asks a different
+# question (does the model call a difference between libraries that have none by
+# construction) and stays switched on.
+
 suppressPackageStartupMessages({
   library(optparse)
   library(DESeq2)
@@ -15,6 +25,9 @@ option_list <- list(
   # Dashed names need an explicit dest: optparse keeps the dash, so
   # opt$min_support and opt$max_false_positive would both read NULL.
   make_option("--min-support", type = "integer", default = 2L, dest = "min_support"),
+  # Below three replicates per group the permutation null has no tail left
+  # after the observed split is removed, so the control is skipped by design.
+  make_option("--min-group", type = "integer", default = 3L, dest = "min_group"),
   make_option("--permutations", type = "integer", default = 20L),
   make_option("--fdr", type = "double", default = 0.05),
   make_option("--lfc", type = "double", default = 1.0),
@@ -93,20 +106,42 @@ perm_counts <- c()
 seen <- character(0)
 attempts <- 0L
 max_attempts <- max(opt$permutations, 1L) * 50L
-while (length(perm_counts) < opt$permutations && attempts < max_attempts && nrow(ip_mat) > 0) {
-  attempts <- attempts + 1L
-  shuffled <- sample(labels)
-  key <- partition_key(shuffled)
-  if (key == observed_key || key %in% seen) next
-  count <- run_model(ip_mat, shuffled)
-  if (is.null(count)) next
-  seen <- c(seen, key)
-  perm_counts <- c(perm_counts, count)
+# Three replicates per group is the design floor for this control: 2+2 leaves
+# three distinct splits of four libraries, one of which is the observed split
+# (and its mirror), so the null is a single number and its maximum says nothing
+# about a tail. Skipping is the honest report; a FAIL/PASS from one draw would
+# read as calibration evidence that was never collected.
+if (min(n_ref, n_treat) >= opt$min_group) {
+  while (length(perm_counts) < opt$permutations && attempts < max_attempts && nrow(ip_mat) > 0) {
+    attempts <- attempts + 1L
+    shuffled <- sample(labels)
+    key <- partition_key(shuffled)
+    if (key == observed_key || key %in% seen) next
+    count <- run_model(ip_mat, shuffled)
+    if (is.null(count)) next
+    seen <- c(seen, key)
+    perm_counts <- c(perm_counts, count)
+  }
 }
 
-# Three draws is the smallest null worth reading: one value says nothing about
-# the tail, and the pass condition is a maximum.
-if (length(perm_counts) >= 3) {
+if (min(n_ref, n_treat) < opt$min_group) {
+  rows[[length(rows) + 1]] <- data.frame(
+    control = "condition_label_permutation",
+    n_replicates = 0L,
+    median_false_positive = NA_real_,
+    max_false_positive = NA_real_,
+    threshold = opt$max_false_positive,
+    status = "SKIPPED",
+    note = sprintf(
+      paste(
+        "%d+%d replicates leave three distinct 2+2 splits and one of them is the",
+        "observed split, so the null has a single draw (need >= %d per group);",
+        "the call set is checked by the limma-voom model and the cross-time-point table"
+      ),
+      n_ref, n_treat, opt$min_group
+    )
+  )
+} else if (length(perm_counts) >= 3) {
   rows[[length(rows) + 1]] <- data.frame(
     control = "condition_label_permutation",
     n_replicates = length(perm_counts),
